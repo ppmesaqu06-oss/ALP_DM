@@ -1,7 +1,7 @@
 {
-  "name": "CONTROL INV ALPINA - DON MAIZ",
-  "short_name": "CONTROL INV",
-  "description": "Recibo, Inventario Cíclico, Averías y Corta Fecha · Alpina - Don Maíz",
+  "name": "DON MAÍZ OpsFlow",
+  "short_name": "DON MAÍZ OpsFlow",
+  "description": "Operaciones de bodega · Alpina – Don Maíz",
   "id": "recinv-alpina-donmaiz",
   "start_url": "./index.html",
   "scope": "./",
