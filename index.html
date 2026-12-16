@@ -123,6 +123,15 @@ tbody tr:nth-child(even){background:var(--input-bg);}
 .separador-o span{padding:0 12px;}
 .scan-modal{position:fixed;inset:0;z-index:9999;background:#000;display:none;flex-direction:column;}
 .scan-modal.show{display:flex;}
+.uds-modal{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.6);display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;}
+.uds-modal.show{display:flex;}
+.uds-caja{background:#fff;border-radius:12px;padding:18px;width:100%;max-width:360px;box-sizing:border-box;}
+.uds-caja label{display:block;font-weight:bold;font-size:1.1em;margin-bottom:4px;}
+.uds-caja input{width:100%;box-sizing:border-box;font-size:1.6em;text-align:center;margin:10px 0 4px;}
+.uds-detalle{color:#555;font-size:.9em;}
+.uds-error{color:#c0392b;font-weight:bold;min-height:1.3em;margin-bottom:8px;}
+.uds-botones{display:flex;gap:10px;}
+input.campo-error{border:3px solid #c0392b !important;background:#fdecea !important;}
 .scan-header{display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;background:linear-gradient(135deg,var(--blue) 0%,var(--blue-2) 100%);color:#fff;font-weight:800;}
 .scan-close{background:rgba(255,255,255,.18);border:none;color:#fff;width:34px;height:34px;border-radius:50%;font-size:1.1em;cursor:pointer;}
 .scan-video-wrap{position:relative;flex:1;overflow:hidden;background:#000;}
@@ -207,7 +216,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
     <h2 id="main_title">Inventario Cíclico Alpina - Don Maíz</h2>
     <p class="service-line">Inventario y Recibo</p>
     <p class="centro-line"><button type="button" id="centroBtn" class="centro-btn" onclick="cambiarCentro()">📍 Centro: —</button></p>
-    <div class="app-ver"><button type="button" id="btnActualizarApp">🔄 Actualizar app</button><span id="appVersion">v6.2</span></div>
+    <div class="app-ver"><button type="button" id="btnActualizarApp">🔄 Actualizar app</button><span id="appVersion">v6.3</span></div>
     <div id="appActualizarMsg" class="app-ver-msg" role="status"></div>
   </section>
 
@@ -592,7 +601,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // seguridad fuerte, el código de la app es público; la protección real
     // de los datos está en los permisos de Google Drive.
     // ============================================================
-    const APP_VERSION = 'v6.2';
+    const APP_VERSION = 'v6.3';
     const CENTROS = {
         '4803': { nombre: 'Antioquia',    archivo: 'ANTIOQUIA-4803' },
         '4801': { nombre: 'Sopó',         archivo: 'SOPO-4801' },
@@ -1987,7 +1996,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         cub.value = '';
         uni.value = '';
         vencimiento.value = '';
-        emb.value = embalajes[i.REFERENCIA] || '';
+        emb.value = embalajes[i.REFERENCIA] || udsRecordadas()[i.REFERENCIA] || '';
+        emb.classList.remove('campo-error');
         suggs.style.display = 'none';
     }
 
@@ -2233,6 +2243,64 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     
     
+    // Unidades por cubeta: con cubetas y sin este dato no se guarda; se le pide al operario.
+    const CLAVE_UDS = 'donmaiz_udscubeta_v1';
+    let udsAlAceptar = null;
+
+    function udsRecordadas() {
+        try { return JSON.parse(localStorage.getItem(CLAVE_UDS)) || {}; }
+        catch (e) { console.warn('Dato dañado en ' + CLAVE_UDS, e); return {}; }
+    }
+
+    function recordarUds(referencia, valor) {
+        localStorage.setItem(CLAVE_UDS, JSON.stringify(Object.assign(udsRecordadas(), { [referencia]: valor })));
+    }
+
+    function pedirUdsCubeta(alAceptar) {
+        udsAlAceptar = alAceptar || null;
+        document.getElementById('udsPregunta').textContent = '¿Cuántas unidades trae la cubeta de ' + currentItem.REFERENCIA + '?';
+        document.getElementById('udsDetalle').textContent = labelItem(currentItem);
+        document.getElementById('udsError').textContent = '';
+        document.getElementById('udsValor').value = '';
+        document.getElementById('udsModal').classList.add('show');
+        document.getElementById('udsValor').focus();
+    }
+
+    function cerrarUds() {
+        udsAlAceptar = null;
+        document.getElementById('udsModal').classList.remove('show');
+    }
+
+    function aceptarUds(ev) {
+        ev.preventDefault();
+        const texto = document.getElementById('udsValor').value.trim();
+        if (!/^\d+$/.test(texto) || Number(texto) <= 0) {
+            document.getElementById('udsError').textContent = 'Escriba las unidades por cubeta (número entero mayor que 0).';
+            return;
+        }
+        const seguir = udsAlAceptar;
+        cerrarUds();
+        emb.value = Number(texto);
+        emb.classList.remove('campo-error');
+        recordarUds(currentItem.REFERENCIA, Number(texto));
+        calcFis();
+        if (seguir) seguir();
+    }
+
+    function cancelarUds() {
+        cerrarUds();
+        emb.classList.add('campo-error');
+        emb.focus();
+    }
+
+    // Se pregunta al salir de «Cant. Cubetas» (nunca mientras escribe), salvo si va a digitar el dato a mano.
+    cub.addEventListener('blur', e => {
+        const destino = e.relatedTarget;
+        if (destino && (destino === emb || destino === search || destino.tagName === 'BUTTON')) return;
+        if (currentItem && parseFloat(cub.value) > 0 && !(parseFloat(emb.value) > 0)) pedirUdsCubeta();
+    });
+    emb.addEventListener('input', () => emb.classList.remove('campo-error'));
+
     function deleteRecord(ts) {
         if(confirm("¿Seguro que desea eliminar este registro?")) {
             records = records.filter(r => r.TIMESTAMP !== ts);
@@ -2341,6 +2409,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const falta = esRechazo ? datosRechazoFaltantes() : '';
         if (falta) return alert(falta);
 
+        if (cVal > 0 && !(parseFloat(emb.value) > 0)) return pedirUdsCubeta(save);
+
         calcFis(); // asegurar el calculo antes de guardar
 
         const now = new Date();
@@ -2367,6 +2437,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             embalajes[currentItem.REFERENCIA] = parseFloat(emb.value);
             saveEmbalajes();
         }
+        if (cVal > 0) recordarUds(currentItem.REFERENCIA, newRecord.EMBALAJE);
         
         records.push(newRecord);
         
@@ -2847,6 +2918,19 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     render();
 </script>
+  <div id="udsModal" class="uds-modal" role="dialog" aria-modal="true" aria-labelledby="udsPregunta">
+    <form class="uds-caja" onsubmit="aceptarUds(event)" novalidate>
+      <label id="udsPregunta" for="udsValor"></label>
+      <div id="udsDetalle" class="uds-detalle"></div>
+      <input type="text" inputmode="numeric" pattern="[0-9]*" id="udsValor" autocomplete="off" placeholder="Ej: 10">
+      <div id="udsError" class="uds-error" role="alert"></div>
+      <div class="uds-botones">
+        <button type="button" id="udsCancelar" class="btn btn-slate" onclick="cancelarUds()">Cancelar</button>
+        <button type="submit" id="udsGuardar" class="btn btn-save">Guardar</button>
+      </div>
+    </form>
+  </div>
+
   <div id="scanModal" class="scan-modal">
     <div class="scan-header">
       <span>📷 Escanear código de barras</span>
