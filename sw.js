@@ -1,24 +1,18 @@
-/* CONTROL INV ALPINA - DON MAIZ - Service Worker
-   Estrategia: abre al instante desde la copia guardada (funciona sin
-   internet, sin señal y sin datos) y, si hay conexión, descarga en
-   segundo plano la versión más reciente para la próxima apertura.
+/* RECINV ALPINA DON MAIZ - Service Worker
+   Estrategia: cache-first. En la primera carga guarda la app completa;
+   desde ahí abre sin internet, sin señal y sin datos.
+   Además recibe los archivos enviados con «Compartir» (Android instalada).
+   Al cambiar index.html hay que subir la versión de CACHE. */
 
-   REGLAS DE SEGURIDAD
-   1. Todas las apps de este GitHub comparten el mismo dominio
-      (ppmesaqu06-oss.github.io), así que comparten el almacén de copias.
-      Este service worker SOLO toca las copias cuyo nombre empieza por
-      PREFIJO. Nunca borra ni lee las de otras apps.
-   2. La versión anterior NO se borra hasta que la nueva quedó guardada
-      completa. Si falla la señal en plena actualización, el celular
-      conserva la versión que ya tenía.
-
-   IMPORTANTE: cada vez que subas una versión nueva de la app, cambia el
-   número de VERSION de abajo. Así los celulares descargan lo nuevo. */
-
-const VERSION = 'v3.5';
-const PREFIJO = 'recinv-alpina-donmaiz-';
+const VERSION = 'v6.0';
+// Varias apps comparten el origen (un repositorio por ruta): cada nombre de caché
+// lleva la ruta de este scope, así una no borra ni lee la de otra.
+const RUTA = new URL(self.registration.scope).pathname;
+const PREFIJO = 'recinv-alpina-donmaiz:' + RUTA + ':';
 const CACHE = PREFIJO + VERSION;
-const PRINCIPAL = './index.html';
+const COMPARTIDOS = 'donmaiz-compartidos:' + RUTA;
+// Nombre que usaban las versiones anteriores, sin ruta.
+const ANTERIOR = /^recinv-alpina-donmaiz-v[\d.]+$/;
 
 const ASSETS = [
   './',
@@ -29,15 +23,18 @@ const ASSETS = [
   './apple-touch-icon.png'
 ];
 
+const PRINCIPAL = './index.html';
+
 self.addEventListener('install', event => {
+  // cache:'reload' evita guardar lo que el navegador tenga en su caché HTTP.
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     // Cada archivo por separado: si uno falla, los demás igual quedan guardados.
     await Promise.all(ASSETS.map(async u => {
-      try { await cache.add(new Request(u, { cache: 'reload' })); } catch (e) { /* se reintenta en la próxima apertura */ }
+      try { await cache.add(new Request(u, { cache: 'reload' })); }
+      catch (e) { console.warn('Se reintentará guardar ' + u, e); }
     }));
-    // Sin la página principal guardada NO se instala esta versión:
-    // el celular sigue con la que ya tenía y se reintenta más adelante.
+    // Sin la página principal NO se instala: sigue la versión que ya tenía el celular.
     if (!(await cache.match(PRINCIPAL))) {
       await caches.delete(CACHE);
       throw new Error('No se pudo guardar la app (señal inestable). Se reintentará.');
@@ -46,51 +43,65 @@ self.addEventListener('install', event => {
   })());
 });
 
+// Una caché sin ruta en el nombre solo es nuestra si todo su contenido es de este scope.
+async function esAnteriorPropia(nombre) {
+  if (!ANTERIOR.test(nombre)) return false;
+  const guardados = await (await caches.open(nombre)).keys();
+  return guardados.length > 0 && guardados.every(r => r.url.startsWith(self.registration.scope));
+}
+
+async function limpiar() {
+  for (const k of await caches.keys()) {
+    if ((k.startsWith(PREFIJO) && k !== CACHE) || await esAnteriorPropia(k)) await caches.delete(k);
+  }
+}
+
 self.addEventListener('activate', event => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    if (await cache.match(PRINCIPAL)) {
-      const claves = await caches.keys();
-      await Promise.all(
-        claves
-          .filter(k => k.indexOf(PREFIJO) === 0 && k !== CACHE)   // solo copias viejas de ESTA app
-          .map(k => caches.delete(k))
-      );
-    }
-    await self.clients.claim();
-  })());
+  event.waitUntil(limpiar().then(() => self.clients.claim()));
 });
 
-// Busca en copias anteriores de ESTA app (nunca en las de otras).
-async function buscarEnCopias(req) {
-  const claves = await caches.keys();
-  for (const k of claves) {
-    if (k.indexOf(PREFIJO) !== 0) continue;
-    const c = await caches.open(k);
-    const r = await c.match(req, { ignoreSearch: true });
-    if (r) return r;
+async function recibirCompartido(req) {
+  let destino = './index.html?compartido=error';
+  try {
+    const archivos = (await req.formData()).getAll('archivo');
+    const archivo = archivos.find(a => a && a.name);
+    if (archivo) {
+      const cache = await caches.open(COMPARTIDOS);
+      await cache.put('./compartido', new Response(archivo, {
+        headers: { 'X-Nombre': encodeURIComponent(archivo.name) }
+      }));
+      destino = './index.html?compartido=1';
+    }
+  } catch (e) {
+    console.error('No se pudo recibir el archivo compartido:', e);
   }
-  return null;
+  return Response.redirect(new URL(destino, self.registration.scope).href, 303);
 }
 
 self.addEventListener('fetch', event => {
   const req = event.request;
 
-  // Solo páginas y archivos propios de la app. Todo lo demás (por ejemplo
-  // el envío a Google Drive) pasa directo, sin que el service worker lo toque.
-  if (req.method !== 'GET') return;
   if (!req.url.startsWith('http')) return;
-  if (new URL(req.url).origin !== self.location.origin) return;
+
+  if (req.method === 'POST' && req.url === new URL('./compartir', self.registration.scope).href) {
+    event.respondWith(recibirCompartido(req));
+    return;
+  }
+  if (req.method !== 'GET') return;
+
+  // «Actualizar app» pregunta directamente a la red.
+  if (req.cache === 'no-store') return;
+
+  // El servidor de separación está en otro dominio y nunca se cachea.
+  if (!req.url.startsWith(self.registration.scope)) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    let hit = await cache.match(req, { ignoreSearch: true });
-    if (!hit) hit = await buscarEnCopias(req);
-
+    const hit = await cache.match(req, { ignoreSearch: true });
     const red = fetch(req)
       .then(res => {
         if (res && res.status === 200 && res.type === 'basic') {
-          cache.put(req, res.clone()).catch(() => {});
+          cache.put(req, res.clone()).catch(e => console.warn('No se pudo guardar la copia', e));
         }
         return res;
       })
@@ -100,12 +111,11 @@ self.addEventListener('fetch', event => {
       event.waitUntil(red);   // actualiza la copia guardada en segundo plano
       return hit;
     }
-
     const res = await red;
     if (res) return res;
-
+    // Sin red: si piden una página, servimos la app guardada.
     if (req.mode === 'navigate') {
-      const principal = (await cache.match(PRINCIPAL)) || (await buscarEnCopias(PRINCIPAL));
+      const principal = await cache.match(PRINCIPAL);
       if (principal) return principal;
     }
     return new Response('', { status: 504, statusText: 'Sin conexión' });
