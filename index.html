@@ -186,6 +186,11 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
 .sep-dlg.abierto{display:flex;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);align-items:center;justify-content:center;padding:14px;}
 .sep-dlg .card{width:100%;max-width:460px;max-height:90vh;overflow:auto;margin:0;}
 .sep-dlg .form-group{margin-top:10px;}
+.concepto-botones{display:flex;flex-wrap:wrap;gap:8px;}
+.concepto-item{display:flex;flex:1 1 40%;}
+.concepto-btn{flex:1;border:1.5px solid var(--border);background:var(--input-bg);color:var(--text);border-radius:12px;padding:13px 8px;font-weight:800;font-size:14px;cursor:pointer;}
+.concepto-btn[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff;}
+.concepto-del{border:none;background:var(--danger);color:#fff;border-radius:10px;margin-left:4px;padding:0 12px;font-weight:800;cursor:pointer;}
 .app-ver{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-weight:800;color:var(--muted);font-size:.85em;}
 .app-ver button{border:1.5px solid var(--border);background:var(--input-bg);color:var(--text);border-radius:10px;padding:9px 14px;font-weight:800;font-size:1em;cursor:pointer;}
 .app-ver button:disabled{opacity:.5;}
@@ -210,7 +215,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
     <h2 id="main_title">Inventario Cíclico Alpina - Don Maíz</h2>
     <p class="service-line">Inventario y Recibo</p>
     <p class="centro-line"><button type="button" id="centroBtn" class="centro-btn" onclick="cambiarCentro()">📍 Centro: —</button></p>
-    <div class="app-ver"><button type="button" id="btnActualizarApp">🔄 Actualizar app</button><span id="appVersion">v6.0</span></div>
+    <div class="app-ver"><button type="button" id="btnActualizarApp">🔄 Actualizar app</button><span id="appVersion">v6.1</span></div>
     <div id="appActualizarMsg" class="app-ver-msg" role="status"></div>
   </section>
 
@@ -224,6 +229,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
         <option value="averias">Averías (Daños Bodega, Calidad y Transporte)</option>
         <option value="cortafecha">Corta Fecha</option>
         <option value="separacion">Separación</option>
+        <option value="rechazo">Recibo de Rechazos en Cliente</option>
       </select>
     </div>
     <div id="recibo_fields" class="calc-row recibo-box" style="display:none;">
@@ -254,6 +260,26 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
         <input type="tel" id="FECHACORTA" placeholder="DD/MM/AAAA" maxlength="10" autocomplete="off">
       </div>
     </div>
+    <div id="rechazo_fields" class="recibo-box" style="display:none;">
+      <div class="form-group">
+        <label>🏪 Cliente / Almacén</label>
+        <input type="text" id="rz_cliente" placeholder="Nombre del cliente" autocomplete="off">
+      </div>
+      <div class="calc-row">
+        <div class="form-group">
+          <label>🧾 Factura / Documento</label>
+          <input type="text" id="rz_documento" placeholder="Opcional" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label>🚛 Placa</label>
+          <input type="text" id="rz_placa" placeholder="Opcional" autocomplete="off" class="upper">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>👤 Responsable</label>
+        <input type="text" id="rz_responsable" placeholder="Su nombre" autocomplete="off">
+      </div>
+    </div>
   </section>
 
   <details class="card details-card">
@@ -263,6 +289,11 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
       <div class="form-group"><input type="number" inputmode="numeric" id="newRef" placeholder="Ref (Ej: 999)"></div>
       <div class="form-group"><input type="text" id="newDesc" placeholder="Descripción completa"></div>
       <div class="form-group"><input type="number" inputmode="numeric" id="newEmb" placeholder="📦 Uds/Cubeta (Embalaje)"></div>
+      <div class="calc-row">
+        <div class="form-group"><input type="tel" id="newEan" placeholder="EAN13 (código de barras)" maxlength="14" autocomplete="off"></div>
+        <div class="form-group" style="flex:0 0 auto;"><button type="button" id="btnEanScan" class="btn btn-slate btn-small" onclick="escanearEan()">📷 Escanear</button></div>
+      </div>
+      <p class="sep-nota-gris">Para agregar o cambiar el EAN de una referencia existente, digite la referencia, el EAN y guarde.</p>
       <button class="btn btn-slate btn-small" onclick="addReference()">Agregar / Actualizar</button>
       <hr class="sep">
       <strong class="mini-title">Eliminar Referencia</strong>
@@ -319,6 +350,22 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
       <input type="number" id="fis" readonly placeholder="Cálculo automático">
     </div>
 
+    <div id="rechazo_captura" style="display:none;">
+      <div class="form-group">
+        <label>🏷️ Concepto</label>
+        <div id="conceptoBotones" class="concepto-botones"></div>
+      </div>
+      <button type="button" id="btnOtroConcepto" class="btn btn-slate btn-small" onclick="mostrarNuevoConcepto()" style="margin-bottom:14px;">➕ Otro concepto</button>
+      <div id="rz_nuevoBox" class="calc-row" style="display:none;">
+        <div class="form-group"><input type="text" id="rz_nuevo" placeholder="Nombre del concepto" maxlength="40" autocomplete="off"></div>
+        <div class="form-group" style="flex:0 0 auto;"><button type="button" id="btnCrearConcepto" class="btn btn-save btn-small" onclick="crearConcepto()">Agregar</button></div>
+      </div>
+      <div class="form-group">
+        <label>📝 Observación</label>
+        <input type="text" id="rz_obs" placeholder="Opcional" autocomplete="off">
+      </div>
+    </div>
+
     <button class="btn btn-save" onclick="save()">💾 Guardar Conteo</button>
     <div class="actions-row">
       <button class="btn btn-wa" onclick="exportarExcel('share')">📲 Compartir (WhatsApp)</button>
@@ -335,6 +382,7 @@ body.sep-on main.wrap>section:not(.brand-card):not(.op-card),body.sep-on main.wr
     <div class="table-scroll">
       <table id="table"><thead></thead><tbody></tbody></table>
     </div>
+    <div id="totalesConcepto" class="table-scroll" style="margin-top:12px;"></div>
   </section>
 
   <section class="card" id="pesoSection" style="display:none;">
@@ -609,7 +657,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     // seguridad fuerte, el código de la app es público; la protección real
     // de los datos está en los permisos de Google Drive.
     // ============================================================
-    const APP_VERSION = 'v6.0';
+    const APP_VERSION = 'v6.1';
     const CENTROS = {
         '4803': { nombre: 'Antioquia',    archivo: 'ANTIOQUIA-4803' },
         '4801': { nombre: 'Sopó',         archivo: 'SOPO-4801' },
@@ -1638,7 +1686,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const r = document.getElementById('newRef').value.trim();
         const d = document.getElementById('newDesc').value.trim();
         const e = document.getElementById('newEmb').value.trim();
+        const ean = document.getElementById('newEan').value.replace(/\s/g, '');
         if(!r || !d) return alert("Por favor digite la referencia y la descripción.");
+        if (ean && !validarEan(ean, r)) return;
+        if (ean) asignarEan(ean, r);
         catalog = catalog.filter(x => x.REFERENCIA !== r);
         catalog.push({REFERENCIA: r, "DESCRIPCIÓN": d});
         saveCatalog();
@@ -1650,6 +1701,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         document.getElementById('newRef').value = '';
         document.getElementById('newDesc').value = '';
         document.getElementById('newEmb').value = '';
+        document.getElementById('newEan').value = '';
+        precarga = {};
     }
     
     function deleteReference() {
@@ -1687,6 +1740,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         reciboFields.style.display = "none";
         averiasFields.style.display = "none";
         cortafechaFields.style.display = "none";
+        const esRechazo = mode === 'rechazo';
+        document.getElementById('rechazo_fields').style.display = esRechazo ? 'block' : 'none';
+        document.getElementById('rechazo_captura').style.display = esRechazo ? 'block' : 'none';
         const pesoSection = document.getElementById('pesoSection');
         if (pesoSection) pesoSection.style.display = (mode === 'recibo') ? 'block' : 'none';
         if (mode === 'recibo') {
@@ -1698,6 +1754,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         } else if (mode === 'cortafecha') {
             mainTitle.innerText = "Corta Fecha Alpina - Don Maíz";
             cortafechaFields.style.display = "flex";
+        } else if (mode === 'rechazo') {
+            mainTitle.innerText = "Recibo de Rechazos en Cliente - Don Maíz";
         } else {
             mainTitle.innerText = "Inventario Cíclico Alpina - Don Maíz";
         }
@@ -1717,8 +1775,206 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         localStorage.setItem('donmaiz_fechacorta', v);
     });
 
+    // ---------- Recibo de Rechazos en Cliente ----------
+    const CONCEPTOS_FIJOS = ['Buen estado', 'Fecha corta', 'Mal estado', 'No pedido'];
+    const CLAVE_CONCEPTOS = 'donmaiz_conceptos_rechazo_v1';
+    const CAMPOS_RECHAZO = [
+        ['rz_cliente', 'donmaiz_rechazo_cliente', 'CLIENTE'],
+        ['rz_documento', 'donmaiz_rechazo_documento', 'DOCUMENTO'],
+        ['rz_placa', 'donmaiz_rechazo_placa', 'PLACA'],
+        ['rz_responsable', 'donmaiz_rechazo_responsable', 'RESPONSABLE']
+    ];
+    let conceptoSel = '';
+    let conceptosPropios = [];
+    try { conceptosPropios = JSON.parse(localStorage.getItem('donmaiz_conceptos_rechazo_v1') || '[]'); } catch (e) { console.warn('Conceptos guardados ilegibles', e); }
+
+    const valorCampo = id => document.getElementById(id).value.trim();
+
+    CAMPOS_RECHAZO.forEach(([id, clave]) => {
+        const campo = document.getElementById(id);
+        campo.value = localStorage.getItem(clave) || '';
+        campo.addEventListener('input', () => localStorage.setItem(clave, id === 'rz_placa' ? campo.value.toUpperCase() : campo.value));
+    });
+
+    function guardarConceptos(lista) {
+        conceptosPropios = lista;
+        localStorage.setItem(CLAVE_CONCEPTOS, JSON.stringify(lista));
+    }
+
+    function crearBoton(clase, texto, alPulsar) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = clase;
+        b.textContent = texto;
+        b.onclick = alPulsar;
+        return b;
+    }
+
+    function pintarConceptos() {
+        const caja = document.getElementById('conceptoBotones');
+        const todos = CONCEPTOS_FIJOS.concat(conceptosPropios);
+        // Un registro en edición puede traer un concepto ya eliminado: se muestra, sin volver a guardarlo.
+        if (conceptoSel && !todos.includes(conceptoSel)) todos.push(conceptoSel);
+        caja.innerHTML = '';
+        todos.forEach(nombre => {
+            const item = document.createElement('span');
+            item.className = 'concepto-item';
+            const boton = crearBoton('concepto-btn', nombre, () => elegirConcepto(nombre));
+            boton.setAttribute('aria-pressed', String(nombre === conceptoSel));
+            item.appendChild(boton);
+            if (conceptosPropios.includes(nombre)) {
+                const quitar = crearBoton('concepto-del', '✕', () => eliminarConcepto(nombre));
+                quitar.setAttribute('aria-label', 'Eliminar concepto ' + nombre);
+                item.appendChild(quitar);
+            }
+            caja.appendChild(item);
+        });
+    }
+
+    function elegirConcepto(nombre) {
+        conceptoSel = nombre;
+        pintarConceptos();
+    }
+
+    function mostrarNuevoConcepto() {
+        document.getElementById('rz_nuevoBox').style.display = 'flex';
+        document.getElementById('rz_nuevo').focus();
+    }
+
+    function crearConcepto() {
+        const nombre = valorCampo('rz_nuevo').replace(/\s+/g, ' ');
+        if (!nombre) return alert("Escriba el nombre del concepto.");
+        const igual = CONCEPTOS_FIJOS.concat(conceptosPropios).find(c => c.toLowerCase() === nombre.toLowerCase());
+        if (!igual) guardarConceptos(conceptosPropios.concat(nombre));
+        document.getElementById('rz_nuevo').value = '';
+        document.getElementById('rz_nuevoBox').style.display = 'none';
+        elegirConcepto(igual || nombre);
+    }
+
+    function eliminarConcepto(nombre) {
+        if (!confirm("¿Eliminar el concepto «" + nombre + "»? Los registros ya hechos no cambian.")) return;
+        guardarConceptos(conceptosPropios.filter(c => c !== nombre));
+        if (conceptoSel === nombre) conceptoSel = '';
+        pintarConceptos();
+    }
+
+    function datosRechazoFaltantes() {
+        if (!valorCampo('rz_cliente')) return "Digite el cliente / almacén del rechazo.";
+        if (!valorCampo('rz_responsable')) return "Digite el responsable.";
+        if (!conceptoSel) return "Seleccione el concepto del rechazo.";
+        return '';
+    }
+
+    function camposRechazo() {
+        return {
+            CLIENTE: valorCampo('rz_cliente'),
+            DOCUMENTO: valorCampo('rz_documento'),
+            PLACA: valorCampo('rz_placa').toUpperCase(),
+            RESPONSABLE: valorCampo('rz_responsable'),
+            CONCEPTO: conceptoSel,
+            OBSERVACION: valorCampo('rz_obs')
+        };
+    }
+
+    function limpiarLineaRechazo() {
+        conceptoSel = '';
+        document.getElementById('rz_obs').value = '';
+        pintarConceptos();
+    }
+
+    function cargarRechazoEnFormulario(r) {
+        CAMPOS_RECHAZO.forEach(([id, clave, campo]) => {
+            document.getElementById(id).value = r[campo] || '';
+            localStorage.setItem(clave, r[campo] || '');
+        });
+        document.getElementById('rz_obs').value = r.OBSERVACION || '';
+        elegirConcepto(r.CONCEPTO || '');
+    }
+
+    function totalesPorConcepto(regs) {
+        const totales = new Map();
+        regs.forEach(r => {
+            const t = totales.get(r.CONCEPTO) || { concepto: r.CONCEPTO, cub: 0, uni: 0, fis: 0 };
+            totales.set(r.CONCEPTO, { concepto: t.concepto, cub: t.cub + r.CUBETAS, uni: t.uni + r.UNIDADES, fis: t.fis + r.FISICO });
+        });
+        return [...totales.values()];
+    }
+
+    function pintarTotalesConcepto() {
+        const caja = document.getElementById('totalesConcepto');
+        const regs = operationMode.value === 'rechazo' ? records.filter(r => r.MODO === 'rechazo') : [];
+        if (!regs.length) { caja.innerHTML = ''; return; }
+        caja.innerHTML = '<table><thead><tr><th>Total por concepto</th><th>Cubetas</th><th>Sueltas</th><th>Físico</th></tr></thead><tbody>' +
+            totalesPorConcepto(regs).map(t => '<tr><td>' + escHtml(t.concepto) + '</td><td>' + t.cub + '</td><td>' + t.uni + '</td><td><strong>' + t.fis + '</strong></td></tr>').join('') +
+            '</tbody></table>';
+    }
+
+    // ---------- EAN13 del catálogo ----------
+    // Los EAN de fábrica (eanMap) se conservan; los del usuario se guardan aparte {ean: referencia}.
+    const CLAVE_EANS = 'donmaiz_eans_v1';
+    let eansUsuario = {};
+    try { eansUsuario = JSON.parse(localStorage.getItem('donmaiz_eans_v1') || '{}'); } catch (e) { console.warn('EAN guardados ilegibles', e); }
+    let escaneandoParaCatalogo = false;
+
+    const mapaEan = () => Object.assign({}, eanMap, eansUsuario);
+    window.refPorEan = codigo => mapaEan()[codigo];
+
+    function eanEstandar(ean) {
+        if (!/^\d{13}$/.test(ean)) return false;
+        const suma = [...ean].reduce((a, c, i) => a + Number(c) * (i % 2 ? 3 : 1), 0);
+        return suma % 10 === 0;
+    }
+
+    function eanDeReferencia(ref) {
+        const propio = Object.keys(eansUsuario).find(e => eansUsuario[e] === ref);
+        return propio || Object.keys(eanMap).find(e => eanMap[e] === ref && !eansUsuario[e]) || '';
+    }
+
+    // Devuelve false (sin cambiar nada) si el EAN no se puede asignar a la referencia.
+    function validarEan(ean, ref) {
+        if (!/^\d+$/.test(ean)) { alert("El EAN solo lleva números."); return false; }
+        const mapa = mapaEan();
+        const otra = mapa[ean];
+        if (otra === ref) return true;
+        if (otra && catalog.some(x => String(x.REFERENCIA) === otra)) {
+            alert("El EAN " + ean + " ya pertenece a la referencia " + otra + ".");
+            return false;
+        }
+        if (eanEstandar(ean)) return true;
+        const aviso = "El código " + ean + " no es un EAN13 válido (13 dígitos y dígito de control).";
+        if (Object.keys(mapa).some(e => !eanEstandar(e))) return confirm(aviso + "\n\n¿Guardarlo de todas formas?");
+        alert(aviso);
+        return false;
+    }
+
+    function asignarEan(ean, ref) {
+        const resto = Object.fromEntries(Object.entries(eansUsuario).filter(([e, r]) => r !== ref && e !== ean));
+        eansUsuario = eanMap[ean] === ref ? resto : Object.assign(resto, { [ean]: ref });
+        localStorage.setItem(CLAVE_EANS, JSON.stringify(eansUsuario));
+    }
+
+    // Al digitar una referencia existente se muestran sus datos para editarlos.
+    let precarga = {};
+    function precargarReferencia() {
+        const ref = valorCampo('newRef');
+        const item = catalog.find(x => String(x.REFERENCIA) === ref);
+        const datos = item ? { newDesc: item["DESCRIPCIÓN"], newEmb: String(embalajes[ref] || ''), newEan: eanDeReferencia(ref) } : {};
+        ['newDesc', 'newEmb', 'newEan'].forEach(id => {
+            const campo = document.getElementById(id);
+            if (campo.value === '' || campo.value === precarga[id]) campo.value = datos[id] || '';
+        });
+        precarga = datos;
+    }
+    document.getElementById('newRef').addEventListener('change', precargarReferencia);
+
+    async function escanearEan() {
+        escaneandoParaCatalogo = true;
+        await window.abrirScanner();
+    }
+
     // Initialize state
     toggleMode();
+    pintarConceptos();
     renderHistorialPeso();
     (function () {
         const campo = document.getElementById('driveUrl');
@@ -1767,7 +2023,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         suggs.innerHTML = '';
         if (!v) return suggs.style.display = 'none';
 
-        const f = catalog.filter(i => String(i.REFERENCIA).startsWith(v)).slice(0, 30);
+        const refEan = window.refPorEan(v);
+        const f = catalog.filter(i => String(i.REFERENCIA).startsWith(v) || String(i.REFERENCIA) === refEan).slice(0, 30);
         if (f.length) {
             f.forEach(i => {
                 const div = document.createElement('div');
@@ -1876,6 +2133,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
         if (!tieneSoporteCamara()) {
             scannerAbierto = false;
+            escaneandoParaCatalogo = false;
             alert('El escáner de cámara necesita que la app esté abierta desde un enlace https:// (por ejemplo, la versión web instalada).\n\nDesde aquí puedes seguir digitando la referencia manualmente arriba.');
             return;
         }
@@ -1950,6 +2208,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     window.cerrarScanner = function () {
         scannerAbierto = false;
+        escaneandoParaCatalogo = false;
         document.getElementById('scanModal').classList.remove('show');
         try { if (scanReader) { scanReader.reset(); scanReader = null; } } catch (e) {}
         detenerCamaraFisica();
@@ -1989,6 +2248,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             return;
         }
 
+        if (escaneandoParaCatalogo) {
+            document.getElementById('newEan').value = codigo;
+            cerrarScanner();
+            return;
+        }
+
         // Evita procesar el mismo código varias veces por segundo mientras
         // la cámara sigue enfocada sobre la misma etiqueta.
         const ahora = Date.now();
@@ -1996,7 +2261,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         ultimoCodigoEscaneado = codigo;
         ultimoCodigoTiempo = ahora;
 
-        const ref = eanMap[codigo];
+        const ref = window.refPorEan(codigo);
         const hint = document.getElementById('scanHint');
 
         if (!ref) {
@@ -2064,6 +2329,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 document.getElementById('vencimiento').value = r.FECHA_VENCIMIENTO; 
 
                 calcFis();
+                if (r.MODO === 'rechazo') cargarRechazoEnFormulario(r);
                 
                 records.splice(idx, 1);
                 localStorage.setItem('inv_seg_excel_v7', JSON.stringify(records));
@@ -2097,6 +2363,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     function claveGrupo(r) {
         if (r.MODO === 'recibo') return r.REMOLQUE || '';
         if (r.MODO === 'averias') return r.TIPO_AVERIA || '';
+        if (r.MODO === 'rechazo') return (r.CLIENTE || '') + (r.DOCUMENTO ? ' · Doc. ' + r.DOCUMENTO : '');
         return '';
     }
 
@@ -2132,6 +2399,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const fvDia = parseInt(fvm[1], 10), fvMes = parseInt(fvm[2], 10);
         if (fvDia < 1 || fvDia > 31 || fvMes < 1 || fvMes > 12) return alert("Fecha de vencimiento inválida.\nDía 01-31, Mes 01-12.");
 
+        const esRechazo = operationMode.value === 'rechazo';
+        const falta = esRechazo ? datosRechazoFaltantes() : '';
+        if (falta) return alert(falta);
+
         calcFis(); // asegurar el calculo antes de guardar
 
         const now = new Date();
@@ -2152,6 +2423,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             TIPO_AVERIA: operationMode.value === 'averias' ? averiaTipoInput.value : ''
         };
 
+        if (esRechazo) Object.assign(newRecord, camposRechazo());
+
         if(emb.value) {
             embalajes[currentItem.REFERENCIA] = parseFloat(emb.value);
             saveEmbalajes();
@@ -2166,6 +2439,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         
         search.value = desc.value = emb.value = cub.value = uni.value = fis.value = vencimiento.value = '';
         currentItem = null;
+        if (esRechazo) limpiarLineaRechazo();
         
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -2185,8 +2459,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
         const modo = operationMode.value;
         const misRegistros = records.filter(r => r.MODO === modo);
-        const agrupaPorLote = (modo === 'recibo' || modo === 'averias');
-        const etiquetaLote = modo === 'recibo' ? 'Remolque' : 'Tipo de Avería';
+        const esRechazo = modo === 'rechazo';
+        const agrupaPorLote = (modo === 'recibo' || modo === 'averias' || esRechazo);
+        const etiquetaLote = modo === 'recibo' ? 'Remolque' : (esRechazo ? 'Cliente' : 'Tipo de Avería');
+        pintarTotalesConcepto();
 
         if(misRegistros.length === 0) {
             th.innerHTML = '';
@@ -2194,15 +2470,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         }
 
         if (vistaActual === 'resumen') {
-            th.innerHTML = `<tr><th>Ref</th><th>Descripción</th><th>T. Cubetas</th><th>T. Sueltas</th><th>Físico</th></tr>`;
+            th.innerHTML = `<tr><th>Ref</th><th>Descripción</th>${esRechazo ? '<th>Concepto</th>' : ''}<th>T. Cubetas</th><th>T. Sueltas</th><th>Físico</th></tr>`;
 
             let grouped = {};
             let orden = [];
             misRegistros.forEach(r => {
                 const lote = agrupaPorLote ? claveGrupo(r) : '';
-                const key = lote + '||' + r.REFERENCIA;
+                const key = lote + '||' + r.REFERENCIA + (esRechazo ? '||' + r.CONCEPTO : '');
                 if(!grouped[key]) {
-                    grouped[key] = { lote, desc: r["DESCRIPCIÓN"], ref: r.REFERENCIA, cub: 0, uni: 0, fis: 0 };
+                    grouped[key] = { concepto: r.CONCEPTO, lote, desc: r["DESCRIPCIÓN"], ref: r.REFERENCIA, cub: 0, uni: 0, fis: 0 };
                     orden.push(key);
                 }
                 grouped[key].cub += r.CUBETAS;
@@ -2215,11 +2491,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 let g = grouped[key];
                 if (agrupaPorLote && g.lote !== loteActual) {
                     loteActual = g.lote;
-                    tb.innerHTML += `<tr class="grupo-row"><td colspan="5">${etiquetaLote}: ${loteActual || '(sin dato)'}</td></tr>`;
+                    tb.innerHTML += `<tr class="grupo-row"><td colspan="${esRechazo ? 6 : 5}">${etiquetaLote}: ${escHtml(loteActual || '(sin dato)')}</td></tr>`;
                 }
                 tb.innerHTML += `<tr>
                     <td><strong>${g.ref}</strong></td>
                     <td style="font-size:0.85em;">${g.desc}</td>
+                    ${esRechazo ? '<td>' + escHtml(g.concepto) + '</td>' : ''}
                     <td>${g.cub}</td>
                     <td>${g.uni}</td>
                     <td style="font-weight:bold; color:#27ae60;">${g.fis}</td>
@@ -2227,7 +2504,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             });
         } else {
             // Vista detalle
-            th.innerHTML = `<tr><th>Ref</th><th>Vence</th><th>Cubetas</th><th>Sueltas</th><th>Total</th><th>Acciones</th></tr>`;
+            th.innerHTML = `<tr><th>Ref</th><th>Vence</th><th>Cubetas</th><th>Sueltas</th><th>Total</th>${esRechazo ? '<th>Concepto</th>' : ''}<th>Acciones</th></tr>`;
             let currentRef = null;
             let loteActual = null;
             let subFis = 0;
@@ -2239,18 +2516,18 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
                 if (agrupaPorLote && lote !== loteActual) {
                     if (currentRef !== null) {
-                        tb.innerHTML += `<tr class="subtotal-row"><td colspan="4" style="text-align:right;">TOTAL ${currentRef}:</td><td>${subFis}</td><td></td></tr>`;
-                        tb.innerHTML += `<tr class="grupo-total-row"><td colspan="4" style="text-align:right;">TOTAL ${etiquetaLote} ${loteActual || '(sin dato)'}:</td><td>${loteFis}</td><td></td></tr>`;
+                        tb.innerHTML += `<tr class="subtotal-row"><td colspan="4" style="text-align:right;">TOTAL ${currentRef}:</td><td>${subFis}</td><td></td>${esRechazo ? '<td></td>' : ''}</tr>`;
+                        tb.innerHTML += `<tr class="grupo-total-row"><td colspan="4" style="text-align:right;">TOTAL ${etiquetaLote} ${escHtml(loteActual || '(sin dato)')}:</td><td>${loteFis}</td><td></td>${esRechazo ? '<td></td>' : ''}</tr>`;
                         subFis = 0;
                     }
                     loteActual = lote;
                     loteFis = 0;
                     currentRef = null;
-                    tb.innerHTML += `<tr class="grupo-row"><td colspan="6">${etiquetaLote}: ${loteActual || '(sin dato)'}</td></tr>`;
+                    tb.innerHTML += `<tr class="grupo-row"><td colspan="${esRechazo ? 7 : 6}">${etiquetaLote}: ${escHtml(loteActual || '(sin dato)')}</td></tr>`;
                 }
 
                 if (currentRef !== null && currentRef !== r.REFERENCIA) {
-                    tb.innerHTML += `<tr class="subtotal-row"><td colspan="4" style="text-align:right;">TOTAL ${currentRef}:</td><td>${subFis}</td><td></td></tr>`;
+                    tb.innerHTML += `<tr class="subtotal-row"><td colspan="4" style="text-align:right;">TOTAL ${currentRef}:</td><td>${subFis}</td><td></td>${esRechazo ? '<td></td>' : ''}</tr>`;
                     subFis = 0;
                 }
                 currentRef = r.REFERENCIA;
@@ -2263,6 +2540,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                     <td>${r.CUBETAS}</td>
                     <td>${r.UNIDADES}</td>
                     <td>${r.FISICO}</td>
+                    ${esRechazo ? '<td>' + escHtml(r.CONCEPTO) + (r.OBSERVACION ? '<br><small>' + escHtml(r.OBSERVACION) + '</small>' : '') + '</td>' : ''}
                     <td style="white-space: nowrap;">
                         <button onclick="editRecord(${r.TIMESTAMP})" style="background:#f39c12; color:white; padding:6px; border:none; border-radius:4px; font-size:12px; width:auto; cursor:pointer; margin-right:4px;">✏️</button>
                         <button onclick="deleteRecord(${r.TIMESTAMP})" style="background:#e74c3c; color:white; padding:6px; border:none; border-radius:4px; font-size:12px; width:auto; cursor:pointer;">❌</button>
@@ -2270,9 +2548,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 </tr>`;
             }
             if(misRegistros.length > 0) {
-                tb.innerHTML += `<tr class="subtotal-row"><td colspan="4" style="text-align:right;">TOTAL ${currentRef}:</td><td>${subFis}</td><td></td></tr>`;
+                tb.innerHTML += `<tr class="subtotal-row"><td colspan="4" style="text-align:right;">TOTAL ${currentRef}:</td><td>${subFis}</td><td></td>${esRechazo ? '<td></td>' : ''}</tr>`;
                 if (agrupaPorLote) {
-                    tb.innerHTML += `<tr class="grupo-total-row"><td colspan="4" style="text-align:right;">TOTAL ${etiquetaLote} ${loteActual || '(sin dato)'}:</td><td>${loteFis}</td><td></td></tr>`;
+                    tb.innerHTML += `<tr class="grupo-total-row"><td colspan="4" style="text-align:right;">TOTAL ${etiquetaLote} ${escHtml(loteActual || '(sin dato)')}:</td><td>${loteFis}</td><td></td>${esRechazo ? '<td></td>' : ''}</tr>`;
                 }
             }
         }
@@ -2301,7 +2579,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const wb = new ExcelJS.Workbook();
         wb.creator = 'Alpina - Don Maíz';
         wb.created = new Date();
-        const ws = wb.addWorksheet(mode === 'recibo' ? 'Recibo' : (mode === 'averias' ? 'Averias' : (mode === 'cortafecha' ? 'CortaFecha' : 'Inventario')), {
+        const ws = wb.addWorksheet(mode === 'recibo' ? 'Recibo' : (mode === 'averias' ? 'Averias' : (mode === 'cortafecha' ? 'CortaFecha' : (mode === 'rechazo' ? 'Rechazos' : 'Inventario'))), {
             views: [{ state: 'frozen', ySplit: 3 }]
         });
 
@@ -2311,7 +2589,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const DARKTXT = 'FF154360';
         const WHITE = 'FFFFFFFF';
 
-        const cols = mode === 'recibo'
+        const COLS_RECHAZO = ['CLIENTE / ALMACÉN','DOCUMENTO','PLACA','RESPONSABLE','CONCEPTO','REFERENCIA','DESCRIPCIÓN'];
+        const cols = mode === 'rechazo'
+            ? COLS_RECHAZO.concat(vista === 'resumen'
+                ? ['TOTAL CUBETAS','TOTAL UNIDADES SUELTAS','FISICO TOTAL (UNIDADES)']
+                : ['EMBALAJE','CUBETAS','UNIDADES SUELTAS','FISICO TOTAL','FECHA VENCIMIENTO','OBSERVACIÓN','FECHA DIGITACIÓN'])
+            : mode === 'recibo'
             ? (vista === 'resumen'
                 ? ['TEMPERATURA','REMOLQUE','REFERENCIA','DESCRIPCIÓN','TOTAL CUBETAS','TOTAL UNIDADES SUELTAS','FISICO TOTAL (UNIDADES)']
                 : ['TEMPERATURA','REMOLQUE','REFERENCIA','DESCRIPCIÓN','EMBALAJE','CUBETAS','UNIDADES SUELTAS','FISICO TOTAL','FECHA VENCIMIENTO','FECHA DIGITACIÓN'])
@@ -2325,7 +2608,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
         const nCols = cols.length;
         ws.columns = cols.map(() => ({ width: 18 }));
-        ws.getColumn(mode === 'recibo' ? 4 : (mode === 'averias' ? 3 : 2)).width = 40; // Descripción
+        ws.getColumn(mode === 'rechazo' ? COLS_RECHAZO.length : (mode === 'recibo' ? 4 : (mode === 'averias' ? 3 : 2))).width = 40; // Descripción
 
         // --- Fila 1: banda de logos + título ---
         ws.mergeCells(1, 1, 1, nCols);
@@ -2333,7 +2616,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         titleRow.height = 46;
         const titleCell = ws.getCell(1, 1);
         const fcParsed = mode === 'cortafecha' ? parseFECHACORTA(FECHACORTA.value) : null;
-        titleCell.value = mode === 'recibo'
+        titleCell.value = mode === 'rechazo'
+            ? 'RECIBO DE RECHAZOS EN CLIENTE - Don Maíz'
+            : mode === 'recibo'
             ? 'RECIBO TRASLADO Alpina - Don Maíz'
             : mode === 'averias'
             ? 'AVERÍAS (Daños Bodega, Calidad y Transporte) - Don Maíz'
@@ -2395,6 +2680,24 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         const agrupaPorLote = (mode === 'recibo' || mode === 'averias');
         const etiquetaLote = mode === 'recibo' ? 'REMOLQUE' : 'TIPO AVERÍA';
 
+        function filasRechazo() {
+            const base = r => [r.CLIENTE, r.DOCUMENTO, r.PLACA, r.RESPONSABLE, r.CONCEPTO, r.REFERENCIA, r["DESCRIPCIÓN"]];
+            if (vista === 'resumen') {
+                const grupos = new Map();
+                misRegistros.forEach(r => {
+                    const key = JSON.stringify(base(r));
+                    const g = grupos.get(key) || [...base(r), 0, 0, 0];
+                    grupos.set(key, [...g.slice(0, 7), g[7] + r.CUBETAS, g[8] + r.UNIDADES, g[9] + r.FISICO]);
+                });
+                grupos.forEach(addDataRow);
+            } else {
+                misRegistros.forEach(r => addDataRow([...base(r), r.EMBALAJE, r.CUBETAS, r.UNIDADES, r.FISICO, r.FECHA_VENCIMIENTO, r.OBSERVACION, r.FECHA_DIGITACION]));
+            }
+            ws.addRow([]);
+            addSubtotalRow(['TOTALES POR CONCEPTO', 'CUBETAS', 'UNIDADES SUELTAS', 'FISICO TOTAL']);
+            totalesPorConcepto(misRegistros).forEach(t => addDataRow([t.concepto, t.cub, t.uni, t.fis]));
+        }
+
         function addGroupHeaderRow(texto) {
             ws.mergeCells(ws.rowCount + 1, 1, ws.rowCount + 1, nCols);
             const row = ws.getRow(ws.rowCount);
@@ -2417,7 +2720,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
             return row;
         }
 
-        if (vista === 'resumen') {
+        if (mode === 'rechazo') {
+            filasRechazo();
+        } else if (vista === 'resumen') {
             let grouped = {};
             let orden = [];
             misRegistros.forEach(r => {
@@ -2552,6 +2857,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
                 const tiposAv = [...new Set(records.filter(r => r.MODO === 'averias').map(r => r.TIPO_AVERIA || ''))].filter(Boolean);
                 const detalleTipo = tiposAv.length > 1 ? 'VARIOS-TIPOS' : limpiarParaArchivo(tiposAv[0] || averiaTipoInput.value, 'SIN-TIPO');
                 fileName = nombreArchivoExcel('AVERIAS', detalleTipo);
+            } else if (mode === 'rechazo') {
+                const clientes = [...new Set(records.filter(r => r.MODO === 'rechazo').map(r => r.CLIENTE))].filter(Boolean);
+                const detalleCli = clientes.length > 1 ? (clientes.length + '-CLIENTES') : limpiarParaArchivo(clientes[0] || valorCampo('rz_cliente'), 'SIN-CLIENTE');
+                fileName = nombreArchivoExcel('RECHAZO', detalleCli);
             } else if (mode === 'cortafecha') {
                 const fc = parseFECHACORTA(FECHACORTA.value);
                 fileName = nombreArchivoExcel('CORTA-FECHA', 'CORTE-' + fc.dd + '-' + fc.mm + '-' + fc.yyyy);
@@ -3206,7 +3515,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     if (abierto.almacen.estado === 'Separado') { aviso(false, 'ESE ALMACÉN YA ESTÁ SEPARADO'); return; }
     const c = sinCeros(codigo);
     if (!c) return;
-    const lineas = abierto.lineas.filter(l => sinCeros(l.ean) === c);
+    const porEan = abierto.lineas.filter(l => sinCeros(l.ean) === c);
+    const refCat = window.refPorEan(String(codigo));
+    const lineas = porEan.length || !refCat ? porEan : abierto.lineas.filter(l => String(l.ref) === refCat);
     const libres = lineas.filter(l => pendiente(l) > 0);
     eleccion = null;
     if (!libres.length) {

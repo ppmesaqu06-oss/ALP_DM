@@ -4,7 +4,7 @@
    Además recibe los archivos enviados con «Compartir» (Android instalada).
    Al cambiar index.html hay que subir la versión de CACHE. */
 
-const VERSION = 'v6.0';
+const VERSION = 'v6.1';
 // Varias apps comparten el origen (un repositorio por ruta): cada nombre de caché
 // lleva la ruta de este scope, así una no borra ni lee la de otra.
 const RUTA = new URL(self.registration.scope).pathname;
